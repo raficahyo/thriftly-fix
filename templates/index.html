@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <script>if (location.protocol === 'file:' || location.port === '5500') location.replace('http://localhost:5000');</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Thriftly - Prediksi Harga Baju Thrift</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            display: ['"Bricolage Grotesque"', '"Plus Jakarta Sans"', 'sans-serif'],
+          },
+          colors: {
+            ink: '#241B4D',
+            grape:  { 50: '#F4EFFF', 100: '#E9DFFF', 200: '#D3BFFF', 300: '#B79BFF', 400: '#9B73FF', 500: '#7C4DFF', 600: '#6733E8', 700: '#5326C2' },
+            bubble: { 50: '#FFF0F5', 100: '#FFDDE9', 400: '#FF7BA8', 500: '#FF5C93', 600: '#EC3D78' },
+            sun:    { 100: '#FFF1C2', 300: '#FFDC70', 400: '#FFC83D', 500: '#FFB400' },
+            mint:   { 50: '#E8FBF6', 100: '#C8F5EA', 500: '#22C7A9', 600: '#12A98E', 700: '#0C8470' },
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #F7F3FF;
+      background-image:
+        radial-gradient(520px circle at 8% 4%, rgba(255, 92, 147, .18), transparent 60%),
+        radial-gradient(620px circle at 95% 12%, rgba(124, 77, 255, .18), transparent 60%),
+        radial-gradient(560px circle at 70% 98%, rgba(34, 199, 169, .16), transparent 60%),
+        radial-gradient(420px circle at 0% 80%, rgba(255, 200, 61, .16), transparent 60%);
+      background-attachment: fixed;
+      min-height: 100vh;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #ECE4FF;
+      box-shadow: 0 10px 30px -12px rgba(103, 51, 232, .22);
+    }
+
+    /* Pilihan radio (Tipe baju, gender, ukuran, grade) */
+    .opt {
+      position: relative; cursor: pointer; background: #fff;
+      border: 2px solid #E6DEFF; border-radius: 14px;
+      transition: border-color .15s, background-color .15s, box-shadow .15s, transform .1s;
+    }
+    .opt:hover { border-color: #B79BFF; }
+    .opt:active { transform: scale(.98); }
+    .opt input { position: absolute; opacity: 0; pointer-events: none; }
+    .opt:has(input:checked) {
+      border-color: #7C4DFF; background: #F4EFFF;
+      box-shadow: 0 0 0 4px rgba(124, 77, 255, .14);
+    }
+    .opt:has(input:checked) .opt-title { color: #5326C2; }
+    .opt:has(input:focus-visible) { outline: 3px solid #FF5C93; outline-offset: 2px; }
+
+    .field {
+      width: 100%; background: #fff; border: 2px solid #E6DEFF; color: #241B4D;
+      border-radius: 14px; padding: .65rem 2.4rem .65rem .9rem; font-size: .875rem; font-weight: 600;
+      appearance: none; outline: none; transition: border-color .15s, box-shadow .15s;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%237C4DFF' stroke-width='2.5'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right .8rem center; background-size: 1.1rem;
+    }
+    .field:hover { border-color: #B79BFF; }
+    .field:focus { border-color: #7C4DFF; box-shadow: 0 0 0 4px rgba(124, 77, 255, .16); }
+
+    :focus-visible { outline: 3px solid #FF5C93; outline-offset: 2px; }
+
+    /* Kartu harga */
+    .price-card {
+      background: linear-gradient(135deg, #6733E8 0%, #9B4DFF 45%, #FF5C93 100%);
+    }
+
+    /* Tombol utama */
+    .btn-main {
+      background: linear-gradient(90deg, #7C4DFF, #FF5C93);
+      box-shadow: 0 12px 24px -10px rgba(236, 61, 120, .6);
+      transition: transform .12s, box-shadow .2s, filter .2s;
+    }
+    .btn-main:hover:not(:disabled) { filter: brightness(1.06); box-shadow: 0 16px 28px -10px rgba(236, 61, 120, .7); }
+    .btn-main:active:not(:disabled) { transform: scale(.985); }
+    .btn-main:disabled { cursor: progress; filter: saturate(.85); }
+
+    /* ===== Loading ===== */
+    #loadingLayer {
+      position: absolute; inset: 0; z-index: 20; border-radius: inherit;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .9rem;
+      background: rgba(255, 255, 255, .93); backdrop-filter: blur(6px);
+      opacity: 0; visibility: hidden; transition: opacity .25s ease, visibility .25s;
+    }
+    #loadingLayer.is-on { opacity: 1; visibility: visible; }
+    .hanger { transform-origin: 60px 8px; animation: swing 1.3s ease-in-out infinite; }
+    @keyframes swing { 0%,100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
+    .dots span { display: inline-block; width: 9px; height: 9px; border-radius: 99px; margin: 0 3px; animation: bounce 0.9s ease-in-out infinite; }
+    .dots span:nth-child(1) { background: #7C4DFF; }
+    .dots span:nth-child(2) { background: #FF5C93; animation-delay: .15s; }
+    .dots span:nth-child(3) { background: #FFC83D; animation-delay: .3s; }
+    @keyframes bounce { 0%,80%,100% { transform: translateY(0); opacity: .6; } 40% { transform: translateY(-9px); opacity: 1; } }
+    .bar { width: 0; }
+    .bar.run { animation: fill var(--dur, 1.9s) cubic-bezier(.3, .6, .4, 1) forwards; }
+    @keyframes fill { to { width: 100%; } }
+    .msg-swap { animation: msgIn .3s ease; }
+    @keyframes msgIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+
+    .spin { animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .skeleton {
+      background: linear-gradient(100deg, #F1EBFF 30%, #FBF8FF 50%, #F1EBFF 70%);
+      background-size: 200% 100%; animation: shimmer 1.2s linear infinite;
+    }
+    @keyframes shimmer { to { background-position: -200% 0; } }
+
+    /* Hasil muncul */
+    .pop { animation: pop .45s cubic-bezier(.2, 1.2, .4, 1); }
+    @keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+
+    @media (prefers-reduced-motion: reduce) {
+      .hanger, .dots span, .spin, .skeleton, .pop, .msg-swap { animation: none !important; }
+      .bar.run { animation-duration: .01s !important; }
+    }
+  </style>
+</head>
+<body class="text-ink antialiased font-sans pb-20 selection:bg-bubble-100">
+
+  <!-- Header -->
+  <header class="bg-white/85 backdrop-blur-md sticky top-0 z-30 border-b border-grape-100">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-grape-500 to-bubble-500 flex items-center justify-center shadow-lg shadow-grape-500/30 -rotate-6">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl font-display font-extrabold leading-none tracking-tight">Thriftly</h1>
+          <p class="text-xs text-ink/60 mt-1 font-medium">Estimasi harga baju thrift dengan machine learning</p>
+        </div>
+      </div>
+      <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-mint-50 text-mint-700 border border-mint-100">
+        <span class="w-2 h-2 rounded-full bg-mint-500 animate-pulse"></span>
+        Random Forest aktif
+      </span>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 pt-7">
+
+    <!-- Hero + preset -->
+    <section class="mb-7 rounded-3xl p-6 sm:p-7 relative overflow-hidden bg-gradient-to-br from-sun-300 via-sun-400 to-bubble-400 flex flex-col lg:flex-row lg:items-center justify-between gap-5 shadow-lg shadow-sun-500/20">
+      <div class="absolute -right-10 -top-12 w-48 h-48 rounded-full bg-white/25 pointer-events-none"></div>
+      <div class="absolute right-40 -bottom-14 w-32 h-32 rounded-full bg-grape-500/20 pointer-events-none"></div>
+      <div class="relative">
+        <h2 class="text-2xl sm:text-4xl font-display font-extrabold tracking-tight leading-tight">Berapa nilai jual baju thrift kamu?</h2>
+        <p class="text-ink/80 text-sm sm:text-base mt-2 max-w-xl leading-relaxed font-medium">
+          Isi detail pakaian, model <code class="bg-white/60 px-1.5 py-0.5 rounded-md text-xs font-mono font-bold">RandomForestRegressor</code> menghitung harga wajarnya, lalu kami sarankan di mana sebaiknya baju itu dijual.
+        </p>
+      </div>
+      <div class="relative flex flex-wrap lg:flex-col gap-2 shrink-0">
+        <button type="button" onclick="loadPreset('giordano')" class="text-xs font-bold px-4 py-2.5 bg-white hover:bg-grape-50 text-ink rounded-xl transition shadow-sm flex items-center gap-2">
+          <span class="text-base" aria-hidden="true">✨</span><span>Kaos Giordano (Grade A)</span>
+        </button>
+        <button type="button" onclick="loadPreset('executive')" class="text-xs font-bold px-4 py-2.5 bg-white hover:bg-grape-50 text-ink rounded-xl transition shadow-sm flex items-center gap-2">
+          <span class="text-base" aria-hidden="true">👔</span><span>Kerah The Executive (Katun)</span>
+        </button>
+        <button type="button" onclick="loadPreset('nonmerk')" class="text-xs font-bold px-4 py-2.5 bg-white hover:bg-grape-50 text-ink rounded-xl transition shadow-sm flex items-center gap-2">
+          <span class="text-base" aria-hidden="true">🏷️</span><span>Non-Merk Polyester Grade B</span>
+        </button>
+      </div>
+    </section>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+
+      <!-- FORM -->
+      <section class="lg:col-span-7 card rounded-3xl p-6 sm:p-8">
+        <div class="flex items-start justify-between gap-3 pb-5 border-b border-grape-100 mb-6">
+          <div>
+            <h3 class="text-xl font-display font-bold">Detail pakaian</h3>
+            <p class="text-sm text-ink/60 mt-0.5">Pilih 8 atribut yang dipakai model untuk menghitung harga.</p>
+          </div>
+          <button type="button" onclick="resetForm()" class="text-xs font-bold text-grape-600 hover:bg-grape-50 transition flex items-center gap-1.5 px-3 py-2 rounded-xl shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            Reset
+          </button>
+        </div>
+
+        <form id="predictionForm" onsubmit="handlePredict(event)" class="space-y-6">
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <fieldset>
+              <legend class="text-sm font-bold mb-2">Tipe baju</legend>
+              <div class="grid grid-cols-2 gap-2.5">
+                <label class="opt p-3 text-center flex flex-col items-center gap-1.5">
+                  <input type="radio" name="tipe_baju" value="Kaos" checked>
+                  <span class="text-2xl" aria-hidden="true">👕</span>
+                  <span class="opt-title text-sm font-bold">Kaos</span>
+                </label>
+                <label class="opt p-3 text-center flex flex-col items-center gap-1.5">
+                  <input type="radio" name="tipe_baju" value="Kerah">
+                  <span class="text-2xl" aria-hidden="true">👔</span>
+                  <span class="opt-title text-sm font-bold">Kerah / Polo</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend class="text-sm font-bold mb-2">Target gender</legend>
+              <div class="grid grid-cols-3 gap-2">
+                <label class="opt py-3 text-center"><input type="radio" name="gender" value="M"><span class="opt-title text-sm font-bold">Pria</span></label>
+                <label class="opt py-3 text-center"><input type="radio" name="gender" value="F"><span class="opt-title text-sm font-bold">Wanita</span></label>
+                <label class="opt py-3 text-center"><input type="radio" name="gender" value="U" checked><span class="opt-title text-sm font-bold">Unisex</span></label>
+              </div>
+            </fieldset>
+          </div>
+
+          <fieldset>
+            <legend class="text-sm font-bold mb-2">Ukuran</legend>
+            <div class="grid grid-cols-3 sm:grid-cols-5 gap-2">
+              <label class="opt py-2.5 text-center"><input type="radio" name="ukuran" value="S"><span class="opt-title text-sm font-bold">S</span></label>
+              <label class="opt py-2.5 text-center"><input type="radio" name="ukuran" value="M" checked><span class="opt-title text-sm font-bold">M</span></label>
+              <label class="opt py-2.5 text-center"><input type="radio" name="ukuran" value="L"><span class="opt-title text-sm font-bold">L</span></label>
+              <label class="opt py-2.5 text-center"><input type="radio" name="ukuran" value="XL"><span class="opt-title text-sm font-bold">XL</span></label>
+              <label class="opt py-2.5 text-center"><input type="radio" name="ukuran" value="All Size"><span class="opt-title text-xs font-bold">All Size</span></label>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend class="text-sm font-bold mb-2">Grade kelayakan</legend>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <label class="opt p-3.5 flex items-start gap-3">
+                <input type="radio" name="grade" value="A">
+                <div class="w-8 h-8 rounded-lg bg-mint-100 text-mint-700 flex items-center justify-center text-sm font-extrabold shrink-0">A</div>
+                <div><div class="opt-title text-sm font-bold">Grade A</div><div class="text-[12px] text-ink/60 leading-tight mt-0.5">Like new, mulus</div></div>
+              </label>
+              <label class="opt p-3.5 flex items-start gap-3">
+                <input type="radio" name="grade" value="B" checked>
+                <div class="w-8 h-8 rounded-lg bg-sun-100 text-sun-500 flex items-center justify-center text-sm font-extrabold shrink-0" style="color:#B87F00">B</div>
+                <div><div class="opt-title text-sm font-bold">Grade B</div><div class="text-[12px] text-ink/60 leading-tight mt-0.5">Layak pakai, wajar</div></div>
+              </label>
+              <label class="opt p-3.5 flex items-start gap-3">
+                <input type="radio" name="grade" value="C">
+                <div class="w-8 h-8 rounded-lg bg-bubble-100 text-bubble-600 flex items-center justify-center text-sm font-extrabold shrink-0">C</div>
+                <div><div class="opt-title text-sm font-bold">Grade C</div><div class="text-[12px] text-ink/60 leading-tight mt-0.5">Ada minus jelas</div></div>
+              </label>
+            </div>
+          </fieldset>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div>
+              <label for="merkInput" class="block text-sm font-bold mb-2">Merk</label>
+              <select id="merkInput" name="merk" class="field">
+                <option value="Non-Merk" selected>Non-Merk</option>
+                <option value="Merk">Merk lain / tidak disebutkan</option>
+                <option value="Merk (3Second)">Merk (3Second)</option>
+                <option value="Merk (Adidas)">Merk (Adidas)</option>
+                <option value="Merk (Aerostreet)">Merk (Aerostreet)</option>
+                <option value="Merk (Avenue)">Merk (Avenue)</option>
+                <option value="Merk (Batik Keris)">Merk (Batik Keris)</option>
+                <option value="Merk (Champion)">Merk (Champion)</option>
+                <option value="Merk (Colorbox)">Merk (Colorbox)</option>
+                <option value="Merk (Converse)">Merk (Converse)</option>
+                <option value="Merk (Dragon)">Merk (Dragon)</option>
+                <option value="Merk (Eiger)">Merk (Eiger)</option>
+                <option value="Merk (Esprit)">Merk (Esprit)</option>
+                <option value="Merk (Etcetera)">Merk (Etcetera)</option>
+                <option value="Merk (G.H. Bass & co)">Merk (G.H. Bass & co)</option>
+                <option value="Merk (Gaudi)">Merk (Gaudi)</option>
+                <option value="Merk (Giant)">Merk (Giant)</option>
+                <option value="Merk (Giordano)">Merk (Giordano)</option>
+                <option value="Merk (Greenlight)">Merk (Greenlight)</option>
+                <option value="Merk (Hush Puppies)">Merk (Hush Puppies)</option>
+                <option value="Merk (Levistrauss)">Merk (Levistrauss)</option>
+                <option value="Merk (Mareema)">Merk (Mareema)</option>
+                <option value="Merk (Moutley)">Merk (Moutley)</option>
+                <option value="Merk (Nevada)">Merk (Nevada)</option>
+                <option value="Merk (New Balance)">Merk (New Balance)</option>
+                <option value="Merk (Nike)">Merk (Nike)</option>
+                <option value="Merk (Orvis)">Merk (Orvis)</option>
+                <option value="Merk (Osela)">Merk (Osela)</option>
+                <option value="Merk (Oto Ono)">Merk (Oto Ono)</option>
+                <option value="Merk (Planet Surf)">Merk (Planet Surf)</option>
+                <option value="Merk (Pluma)">Merk (Pluma)</option>
+                <option value="Merk (Puma)">Merk (Puma)</option>
+                <option value="Merk (T-Zone)">Merk (T-Zone)</option>
+                <option value="Merk (The Excecutive)">Merk (The Excecutive)</option>
+                <option value="Merk (The Monseur)">Merk (The Monseur)</option>
+                <option value="Merk (Uniqlo)">Merk (Uniqlo)</option>
+              </select>
+            </div>
+            <div>
+              <label for="tipeKainInput" class="block text-sm font-bold mb-2">Bahan kain</label>
+              <select id="tipeKainInput" name="tipe_kain" class="field">
+                <option value="Katun" selected>Katun</option>
+                <option value="Polyester">Polyester / Poliester</option>
+                <option value="Rayon">Rayon</option>
+                <option value="Flanel">Flanel</option>
+                <option value="Baby Terry">Baby Terry</option>
+                <option value="Knit">Knit (Rajut/Wol)</option>
+                <option value="Linen">Linen</option>
+                <option value="Scuba">Scuba</option>
+                <option value="American/Japan Drill">American/Japan Drill</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div>
+              <label for="polosanInput" class="block text-sm font-bold mb-2">Motif</label>
+              <select id="polosanInput" name="polosan" class="field">
+                <option value="Polos" selected>Polos</option>
+                <option value="Gambar">Gambar / Sablon</option>
+                <option value="Motif Garis-garis">Motif Garis-garis</option>
+                <option value="Kotak-kotak">Kotak-kotak</option>
+                <option value="Batik">Batik</option>
+                <option value="Polkadot">Polkadot</option>
+                <option value="Warna-warni">Warna-warni</option>
+                <option value="Motif">Motif lainnya</option>
+              </select>
+            </div>
+            <div>
+              <label for="kondisiInput" class="block text-sm font-bold mb-2">Kondisi fisik</label>
+              <select id="kondisiInput" name="kondisi" class="field">
+                <option value="-" selected>- (Mulus / tanpa minus)</option>
+                <option value="Ada noda kecil">Ada noda kecil</option>
+                <option value="Ada noda">Ada noda</option>
+                <option value="Ada lubang kecil + noda">Ada lubang kecil + noda</option>
+                <option value="Warna sedikit pudar">Warna sedikit pudar</option>
+                <option value="Warna pudar">Warna pudar</option>
+                <option value="Warna pudar, leher molor">Warna pudar, leher molor</option>
+                <option value="Kancing beda 1">Kancing beda 1</option>
+                <option value="Karet melar">Karet melar</option>
+                <option value="Kerah melar">Kerah melar</option>
+                <option value="Kusut">Kusut</option>
+                <option value="Melar dan ada noda">Melar dan ada noda</option>
+                <option value="Sablon mengelupas">Sablon mengelupas</option>
+                <option value="Gambar mulai hilang">Gambar mulai hilang</option>
+                <option value="Gambar pudar">Gambar pudar</option>
+                <option value="kain kasar">Kain kasar</option>
+                <option value="NEW">Kondisi baru (NEW)</option>
+              </select>
+            </div>
+          </div>
+
+          <button type="submit" id="submitBtn" class="btn-main w-full text-white font-extrabold py-4 px-6 rounded-2xl flex items-center justify-center gap-2.5 text-base">
+            <svg id="btnIcon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            <svg id="btnSpinner" class="w-5 h-5 spin hidden" fill="none" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity=".3" stroke-width="3"/><path d="M21 12a9 9 0 00-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+            <span id="btnText">Hitung estimasi harga</span>
+          </button>
+        </form>
+      </section>
+
+      <!-- HASIL -->
+      <div class="lg:col-span-5 space-y-6">
+        <section class="card rounded-3xl p-6 sm:p-7 relative overflow-hidden" aria-busy="false" id="resultCard">
+
+          <!-- Layer loading -->
+          <div id="loadingLayer" role="status" aria-live="polite">
+            <svg width="120" height="120" viewBox="0 0 120 120" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="shirtGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#FF5C93"/><stop offset="1" stop-color="#7C4DFF"/>
+                </linearGradient>
+              </defs>
+              <g class="hanger">
+                <path d="M60 8a7 7 0 117 7v6" stroke="#241B4D" stroke-width="3.5" stroke-linecap="round"/>
+                <path d="M60 22L18 54q-3 3 1 3h82q4 0 1-3z" stroke="#241B4D" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+                <path d="M38 58L20 71l9 15 11-7v30h40V79l11 7 9-15-18-13c-4 6-12 9-22 9s-18-3-22-9z" fill="url(#shirtGrad)"/>
+                <circle cx="60" cy="86" r="9" fill="#FFC83D"/>
+                <path d="M60 81v10M57 84h4.5a2 2 0 010 4H57" stroke="#241B4D" stroke-width="1.6" stroke-linecap="round"/>
+              </g>
+            </svg>
+            <div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
+            <p id="loadingMsg" class="text-sm font-bold text-ink msg-swap">Membaca merk dan bahan…</p>
+            <div class="w-48 h-2 rounded-full bg-grape-100 overflow-hidden" aria-hidden="true">
+              <div id="loadingBar" class="bar h-full rounded-full bg-gradient-to-r from-grape-500 via-bubble-500 to-sun-400"></div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-base font-display font-bold flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-bubble-500"></span> Hasil valuasi
+            </h3>
+            <span id="resultBadge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-grape-100 text-grape-700">Siap dihitung</span>
+          </div>
+
+          <div class="price-card rounded-2xl p-6 text-white text-center shadow-lg shadow-grape-500/30 relative overflow-hidden">
+            <div class="absolute -left-6 -bottom-8 w-28 h-28 rounded-full bg-white/10"></div>
+            <div class="absolute -right-5 -top-6 w-20 h-20 rounded-full bg-sun-400/30"></div>
+            <div class="relative">
+              <div class="text-xs text-white/85 font-semibold">Estimasi nilai pasar</div>
+              <div id="priceDisplay" aria-live="polite" class="text-4xl sm:text-5xl font-display font-extrabold my-2 tracking-tight text-sun-300 drop-shadow-sm">Rp --.---</div>
+              <div id="rangeDisplay" class="text-xs text-white/90 font-medium">Rentang toleransi: --</div>
+            </div>
+          </div>
+
+          <div class="mt-6">
+            <h4 class="text-sm font-bold mb-3">Ringkasan pilihan</h4>
+            <div class="grid grid-cols-2 gap-2.5 text-xs">
+              <div class="p-3 rounded-xl bg-grape-50"><span class="text-grape-700 block text-[11px] font-semibold">Tipe & ukuran</span><span id="recapType" class="font-bold text-[13px] mt-0.5 block">Kaos (Size M)</span></div>
+              <div class="p-3 rounded-xl bg-mint-50"><span class="text-mint-700 block text-[11px] font-semibold">Grade</span><span id="recapGrade" class="font-bold text-[13px] mt-0.5 block">Grade B</span></div>
+              <div class="p-3 rounded-xl bg-bubble-50"><span class="text-bubble-600 block text-[11px] font-semibold">Merk</span><span id="recapBrand" class="font-bold text-[13px] mt-0.5 block">Non-Merk</span></div>
+              <div class="p-3 rounded-xl bg-sun-100/70"><span class="block text-[11px] font-semibold" style="color:#9A6A00">Bahan & motif</span><span id="recapFabric" class="font-bold text-[13px] mt-0.5 block">Katun (Polos)</span></div>
+            </div>
+            <button type="button" id="copyBtn" onclick="copySummary()" class="mt-4 w-full py-2.5 rounded-xl border-2 border-grape-200 text-grape-700 hover:bg-grape-50 font-bold text-sm transition">
+              Salin ringkasan hasil
+            </button>
+          </div>
+        </section>
+
+        <section class="card rounded-3xl p-5 text-xs">
+          <div class="flex items-center gap-3 mb-3">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-mint-500 to-grape-500 flex items-center justify-center text-base" aria-hidden="true">🌲</div>
+            <div>
+              <h5 class="font-bold text-sm">Tentang model</h5>
+              <p class="text-ink/60">OneHotEncoder + Random Forest (300 pohon)</p>
+            </div>
+          </div>
+          <dl class="space-y-2 pt-3 border-t border-grape-100">
+            <div class="flex justify-between items-center"><dt class="text-ink/70">R² score</dt><dd class="font-bold text-grape-700 bg-grape-50 px-2 py-0.5 rounded-md">0.6331</dd></div>
+            <div class="flex justify-between items-center"><dt class="text-ink/70">MAE (rata-rata meleset)</dt><dd class="font-bold">± Rp 12.287</dd></div>
+            <div class="flex justify-between items-center"><dt class="text-ink/70">RMSE</dt><dd class="font-bold">Rp 17.042</dd></div>
+          </dl>
+        </section>
+      </div>
+    </div>
+
+    <!-- REKOMENDASI TOKO -->
+    <section id="recSection" class="mt-10" aria-labelledby="recTitle">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-5">
+        <div>
+          <h3 id="recTitle" class="text-2xl sm:text-3xl font-display font-extrabold tracking-tight">Dijual di mana baju ini?</h3>
+          <p id="recSubtitle" class="text-sm text-ink/65 mt-1">Tiga jenis tempat jual, dengan rekomendasi utama dari clustering harga, lengkap dengan alasan harganya.</p>
+        </div>
+      </div>
+
+      <!-- Skeleton -->
+      <div id="recSkeleton" class="hidden grid grid-cols-1 md:grid-cols-3 gap-5" aria-hidden="true">
+        <div class="skeleton h-64 rounded-3xl"></div>
+        <div class="skeleton h-64 rounded-3xl"></div>
+        <div class="skeleton h-64 rounded-3xl"></div>
+      </div>
+
+      <!-- Konten -->
+      <div id="recContent">
+        <div id="recCards" class="grid grid-cols-1 md:grid-cols-3 gap-5"></div>
+        <p class="mt-6 text-xs text-ink/55 leading-relaxed max-w-3xl">
+          Rekomendasi utama berasal dari K-Means clustering berdasarkan harga estimasi. Saran patokan harga, alasan, dan urutan alternatif dihitung dengan aturan sederhana. Nama pasar dan platform hanya contoh saluran yang umum di Indonesia; cek dulu apakah lapak atau toko di sana menerima barang dari penjual dan bagaimana sistem bagi hasilnya.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // ================== Util ==================
+    const $ = (id) => document.getElementById(id);
+    const idr = (v) => 'Rp ' + Math.round(v).toLocaleString('id-ID');
+    const round1k = (v) => Math.max(5000, Math.round(v / 1000) * 1000);
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const MIN_LOADING = 1900; // ms, supaya animasi sempat terlihat walau server cepat
+    const LOADING_MSGS = [
+      'Membaca merk dan bahan…',
+      'Menimbang grade dan kondisi…',
+      'Menanyakan ke 300 pohon keputusan…',
+      'Menyusun rentang harga…',
+      'Mencari tempat jual yang cocok…'
+    ];
+    let busy = false;
+    let msgTimer = null;
+    let lastResult = null;
+
+    // ================== Form helpers ==================
+    function setRadio(name, value) {
+      const r = document.querySelector(`input[name="${name}"][value="${value}"]`);
+      if (r) r.checked = true;
+    }
+
+    function getPayload() {
+      const f = new FormData($('predictionForm'));
+      return {
+        ukuran: f.get('ukuran') || 'M',
+        grade: f.get('grade') || 'B',
+        kondisi: f.get('kondisi') || '-',
+        tipe_kain: f.get('tipe_kain') || 'Katun',
+        tipe_baju: f.get('tipe_baju') || 'Kaos',
+        merk: f.get('merk') || 'Non-Merk',
+        polosan: f.get('polosan') || 'Polos',
+        gender: f.get('gender') || 'U'
+      };
+    }
+
+    function updateRecap(p) {
+      $('recapType').textContent = `${p.tipe_baju} (Size ${p.ukuran})`;
+      $('recapGrade').textContent = `Grade ${p.grade}`;
+      $('recapBrand').textContent = p.merk;
+      $('recapFabric').textContent = `${p.tipe_kain} (${p.polosan})`;
+    }
+
+    function loadPreset(type) {
+      const presets = {
+        giordano:  { tipe_baju: 'Kaos',  gender: 'M', ukuran: 'M',        grade: 'A', merk: 'Merk (Giordano)',      kain: 'Katun',     polos: 'Polos',  kondisi: '-' },
+        executive: { tipe_baju: 'Kerah', gender: 'M', ukuran: 'L',        grade: 'A', merk: 'Merk (The Excecutive)', kain: 'Katun',     polos: 'Polos',  kondisi: '-' },
+        nonmerk:   { tipe_baju: 'Kaos',  gender: 'U', ukuran: 'All Size', grade: 'B', merk: 'Non-Merk',              kain: 'Polyester', polos: 'Gambar', kondisi: 'Ada noda kecil' }
+      };
+      const p = presets[type];
+      if (!p) return;
+      setRadio('tipe_baju', p.tipe_baju); setRadio('gender', p.gender);
+      setRadio('ukuran', p.ukuran);       setRadio('grade', p.grade);
+      $('merkInput').value = p.merk;      $('tipeKainInput').value = p.kain;
+      $('polosanInput').value = p.polos;  $('kondisiInput').value = p.kondisi;
+      handlePredict();
+    }
+
+    function resetForm() {
+      setRadio('tipe_baju', 'Kaos'); setRadio('gender', 'U');
+      setRadio('ukuran', 'M');       setRadio('grade', 'B');
+      $('merkInput').value = 'Non-Merk';   $('tipeKainInput').value = 'Katun';
+      $('polosanInput').value = 'Polos';   $('kondisiInput').value = '-';
+      handlePredict();
+    }
+
+    // ================== Loading ==================
+    function setLoading(on) {
+      busy = on;
+      $('loadingLayer').classList.toggle('is-on', on);
+      $('resultCard').setAttribute('aria-busy', on ? 'true' : 'false');
+      $('submitBtn').disabled = on;
+      $('btnSpinner').classList.toggle('hidden', !on);
+      $('btnIcon').classList.toggle('hidden', on);
+      $('btnText').textContent = on ? 'Menghitung…' : 'Hitung estimasi harga';
+      $('recSkeleton').classList.toggle('hidden', !on);
+      $('recContent').classList.toggle('hidden', on);
+
+      clearInterval(msgTimer);
+      const bar = $('loadingBar');
+      bar.classList.remove('run');
+      if (on) {
+        bar.style.setProperty('--dur', (MIN_LOADING / 1000) + 's');
+        void bar.offsetWidth; // restart animasi
+        bar.classList.add('run');
+        let i = 0;
+        const msg = $('loadingMsg');
+        msg.textContent = LOADING_MSGS[0];
+        msgTimer = setInterval(() => {
+          i = (i + 1) % LOADING_MSGS.length;
+          msg.classList.remove('msg-swap'); void msg.offsetWidth;
+          msg.textContent = LOADING_MSGS[i];
+          msg.classList.add('msg-swap');
+        }, 480);
+      }
+    }
+
+    function countUp(el, to, dur = 900) {
+      if (reduceMotion) { el.textContent = idr(to); return; }
+      const t0 = performance.now();
+      const step = (now) => {
+        const p = Math.min(1, (now - t0) / dur);
+        const eased = 1 - Math.pow(1 - p, 3);
+        el.textContent = idr(to * eased);
+        if (p < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+
+    // ================== Prediksi ==================
+    function localEstimate(p) {
+      // Cadangan kalau server Flask tidak terhubung (bukan hasil model asli)
+      let base = 45000;
+      if (p.merk !== 'Non-Merk') base += 25000;
+      if (p.grade === 'A') base += 15000;
+      if (p.grade === 'C') base -= 12000;
+      if (p.tipe_baju === 'Kerah') base += 10000;
+      if (p.kondisi !== '-' && p.kondisi !== 'NEW') base -= 5000;
+      base = Math.max(15000, base);
+      return { price: base, min: Math.max(5000, base - 12287), max: base + 12287, fallback: true };
+    }
+
+    async function fetchPrediction(p) {
+      try {
+        const res = await fetch((location.port === '5500' ? 'http://127.0.0.1:5000' : '') + '/api/predict', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(p)
+        });
+        const j = await res.json();
+        if (j.status === 'success') {
+          return { price: j.prediction, min: j.range.min, max: j.range.max, unknown: j.unknown_values || [], cluster: j.cluster || null, fallback: false };
+        }
+      } catch (e) { /* jatuh ke cadangan */ }
+      return localEstimate(p);
+    }
+
+    async function handlePredict(e) {
+      if (e) e.preventDefault();
+      if (busy) return;
+
+      const payload = getPayload();
+      updateRecap(payload);
+      setLoading(true);
+
+      const started = performance.now();
+      const result = await fetchPrediction(payload);
+      const wait = Math.max(0, MIN_LOADING - (performance.now() - started));
+      await sleep(reduceMotion ? 0 : wait);
+
+      setLoading(false);
+      applyResult(result, payload);
+    }
+
+    function applyResult(r, p) {
+      lastResult = { ...r, payload: p };
+
+      const badge = $('resultBadge');
+      badge.textContent = r.fallback ? 'Estimasi cadangan (server tidak terhubung)' : 'Prediksi berhasil';
+      badge.className = 'text-xs font-bold px-2.5 py-1 rounded-full ' +
+        (r.fallback ? 'bg-sun-100 text-ink' : 'bg-mint-100 text-mint-700');
+
+      if (r.unknown && r.unknown.length) {
+        badge.textContent = `Belum dikenal model: ${r.unknown.join(', ')}`;
+        badge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-sun-100 text-ink';
+      }
+
+      countUp($('priceDisplay'), r.price);
+      $('rangeDisplay').innerHTML = `Rentang toleransi: <strong>${idr(r.min)}</strong> – <strong>${idr(r.max)}</strong>`;
+
+      renderRecommendations(r, p);
+      const cards = $('recCards');
+      cards.classList.remove('pop'); void cards.offsetWidth; cards.classList.add('pop');
+    }
+
+    // ================== Rekomendasi tempat jual (3 jenis) ==================
+    const CHANNELS = [
+      {
+        id: 'tradisional', name: 'Pasar tradisional', emoji: '🏪',
+        examples: 'Contoh: Pasar Senen, Pasar Cimol Gedebage',
+        score: (c) => 45 + (c.price <= 45000 ? 15 : 0) + (c.grade === 'C' ? 25 : 0) + (c.badCond ? 10 : 0)
+                      + (c.tipe === 'Kaos' && !c.isBrand ? 10 : 0) - (c.isBrand && c.grade === 'A' ? 10 : 0),
+        range: (c) => [c.min, c.price],
+        rangeNote: (c) => `Patokan diambil dari batas bawah rentang (${idr(c.min)}) sampai harga estimasi model (${idr(c.price)}).`,
+        reasons: (c) => {
+          const r = [
+            'Pembeli pasar terbiasa menawar, jadi harga akhir hampir selalu turun dari harga awal.',
+            'Biaya lapak lebih murah dan pengunjungnya ramai, jadi baju lebih cepat laku walau harganya lebih rendah.'
+          ];
+          if (c.badCond) r.push(`Kondisi "${c.kondisi}" biasanya dipakai pembeli untuk menawar, jadi harga aman di sisi bawah.`);
+          else if (c.isBrand) r.push('Merk tetap dihargai, tetapi pembeli pasar lebih sensitif harga dibanding pembeli toko kurasi.');
+          else r.push('Tanpa merk, pembeli menilai dari tampilan dan harga, jadi harga murah lebih menarik.');
+          return r;
+        }
+      },
+      {
+        id: 'modern', name: 'Pasar modern', emoji: '🏬',
+        examples: 'Contoh: Pasar Santa, thrift store kurasi di pasar atau mal',
+        score: (c) => 20 + (c.isBrand ? 25 : 0) + (c.grade === 'A' ? 25 : 0) + (c.price >= 60000 ? 15 : 0) + (c.grade === 'C' ? -25 : 0) + (c.badCond ? -10 : 0),
+        range: (c) => [c.price, c.max],
+        rangeNote: (c) => `Patokan diambil dari harga estimasi model (${idr(c.price)}) sampai batas atas rentang (${idr(c.max)}).`,
+        reasons: (c) => {
+          const r = [
+            'Tempatnya nyaman dan barangnya sudah dikurasi, jadi pembeli mau membayar lebih untuk baju yang siap pakai.',
+            'Ada biaya sewa lapak atau bagi hasil, jadi harga dipasang di atas estimasi supaya keuntungan tetap terjaga.'
+          ];
+          if (c.grade === 'A' && c.isBrand) r.push(`Grade A dan ${c.merkNama} sesuai dengan yang dicari pembeli kurasi: mulus dan bermerk.`);
+          else if (c.grade === 'A') r.push('Kondisi Grade A yang mulus mendukung harga di sisi atas.');
+          else if (c.grade === 'C' || c.badCond) r.push('Pembeli kurasi teliti soal kondisi, jadi baju dengan minus kurang cocok dijual di sini.');
+          else r.push('Grade B masih bisa diterima, tetapi harga sulit menyentuh batas atas kalau tidak bermerk.');
+          return r;
+        }
+      },
+      {
+        id: 'marketplace', name: 'Marketplace', emoji: '🛒',
+        examples: 'Contoh: Carousell, Shopee, Tokopedia, TikTok Shop, Instagram thrift',
+        score: (c) => 50 + (c.price >= 20000 && c.price <= 70000 ? 10 : 0) + (c.isBrand ? 10 : 0) + (c.grade !== 'C' ? 5 : 0) + (c.batik ? 5 : 0),
+        range: (c) => [c.price - (c.price - c.min) * 0.4, c.price + (c.max - c.price) * 0.3],
+        rangeNote: (c) => `Patokan berada di sekitar harga estimasi model (${idr(c.price)}), dengan sedikit ruang naik dan turun.`,
+        reasons: (c) => {
+          const r = [
+            'Pembeli bisa membandingkan banyak penjual sekaligus, jadi harga mengikuti harga pasar, yaitu sekitar estimasi.',
+            'Ada biaya admin dan ongkir yang jadi pertimbangan, jadi harga tidak dipasang terlalu rendah.'
+          ];
+          if (c.isBrand) r.push(`Fitur pencarian merk membantu ${c.merkNama} ditemukan pembeli yang memang mencarinya.`);
+          else r.push('Foto jelas dan deskripsi kondisi yang jujur membantu harga bertahan walau tanpa merk.');
+          return r;
+        },
+        links: [
+          { label: 'Carousell', url: 'https://www.carousell.co.id' },
+          { label: 'Shopee', url: 'https://shopee.co.id' }
+        ]
+      }
+    ];
+
+    function renderRecommendations(r, p) {
+      const ctx = {
+        price: r.price, min: r.min, max: r.max,
+        isBrand: p.merk !== 'Non-Merk',
+        merkNama: p.merk.replace(/^Merk\s*\(?/, '').replace(/\)$/, ''),
+        grade: p.grade, tipe: p.tipe_baju, kondisi: p.kondisi,
+        batik: p.polosan === 'Batik' || p.merk === 'Merk Batik Keris',
+        badCond: p.kondisi !== '-' && p.kondisi !== 'NEW'
+      };
+
+      const ranked = CHANNELS
+        .map((ch) => ({ ch, score: Math.max(0, Math.min(98, Math.round(ch.score(ctx)))) }))
+        .sort((a, b) => b.score - a.score);
+
+      // Tempat hasil K-Means selalu di urutan pertama
+      const pick = r.cluster ? r.cluster.channel : null;
+      if (pick) ranked.sort((a, b) => (b.ch.id === pick) - (a.ch.id === pick));
+
+      const palettes = [
+        { card: 'bg-gradient-to-br from-grape-500 to-bubble-500 shadow-xl shadow-grape-500/30', chip: 'bg-white/25 text-white', text: 'text-white', sub: 'text-white/85', bar: 'bg-sun-300', track: 'bg-white/25', price: 'bg-white/20 text-white', dot: 'bg-sun-300', btn: 'bg-white text-grape-700' },
+        { card: 'card bg-white', chip: 'bg-grape-50 text-grape-700', text: 'text-ink', sub: 'text-ink/70', bar: 'bg-grape-500', track: 'bg-grape-100', price: 'bg-mint-50 text-mint-700', dot: 'bg-grape-500', btn: 'bg-grape-500 text-white' },
+        { card: 'card bg-white', chip: 'bg-bubble-50 text-bubble-600', text: 'text-ink', sub: 'text-ink/70', bar: 'bg-bubble-500', track: 'bg-bubble-100', price: 'bg-sun-100 text-ink', dot: 'bg-bubble-500', btn: 'bg-bubble-500 text-white' }
+      ];
+
+      $('recCards').innerHTML = ranked.map(({ ch, score }, i) => {
+        const pal = palettes[i];
+        const [lo, hi] = ch.range(ctx).map(round1k);
+        const priceTxt = lo >= hi ? idr(lo) : `${idr(lo)} – ${idr(hi)}`;
+        const label = ch.id === pick ? `Cluster ${r.cluster.cluster} · K-Means` : (pick ? 'Alternatif' : (i === 0 ? 'Paling cocok' : `Pilihan ${i + 1}`));
+        const reasons = ch.reasons(ctx).map((t) =>
+          `<li class="flex gap-2"><span class="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${pal.dot}"></span><span>${t}</span></li>`).join('');
+        const links = (ch.links || []).map((l) =>
+          `<a href="${l.url}" target="_blank" rel="noopener noreferrer" class="text-sm font-bold px-4 py-2 rounded-xl ${pal.btn} hover:opacity-90 transition">Buka ${l.label}</a>`).join('');
+        return `
+          <article class="rounded-3xl p-6 flex flex-col ${pal.card}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-3xl" aria-hidden="true">${ch.emoji}</span>
+              <span class="text-xs font-bold px-2.5 py-1 rounded-full ${pal.chip}">${label}</span>
+            </div>
+            <h4 class="text-xl font-display font-extrabold mt-3 leading-snug ${pal.text}">${ch.name}</h4>
+            <p class="text-xs font-medium mt-0.5 ${pal.sub}">${ch.examples}</p>
+
+            <div class="mt-4 rounded-xl px-3.5 py-3 ${pal.price}">
+              <div class="text-xs font-semibold">Harga jual disarankan</div>
+              <div class="text-lg font-display font-extrabold leading-tight mt-0.5">${priceTxt}</div>
+            </div>
+
+            <p class="text-sm font-bold mt-4 ${pal.text}">Kenapa harganya segitu?</p>
+            <ul class="mt-2 space-y-2 text-sm leading-relaxed ${pal.sub}">${reasons}</ul>
+            <p class="text-xs mt-3 leading-relaxed ${pal.sub}">${ch.rangeNote(ctx)}</p>
+            ${links ? `<div class="mt-4 flex flex-wrap gap-2">${links}</div>` : ''}
+          </article>`;
+      }).join('');
+    }
+
+    // ================== Salin ringkasan ==================
+    async function copySummary() {
+      if (!lastResult) return;
+      const p = lastResult.payload;
+      const text = `Estimasi harga baju thrift: ${idr(lastResult.price)} (rentang ${idr(lastResult.min)} - ${idr(lastResult.max)})\n` +
+        `${p.tipe_baju} ${p.ukuran} | Grade ${p.grade} | ${p.merk} | ${p.tipe_kain}, ${p.polosan} | Kondisi: ${p.kondisi}`;
+      const btn = $('copyBtn');
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = 'Tersalin ✓';
+      } catch (e) {
+        btn.textContent = 'Gagal menyalin, salin manual';
+      }
+      setTimeout(() => { btn.textContent = 'Salin ringkasan hasil'; }, 1800);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => handlePredict());
+  </script>
+</body>
+</html>
